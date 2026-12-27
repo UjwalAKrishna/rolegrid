@@ -189,7 +189,7 @@ test("exit code 0 when all is as expected, and --strict wants every result marke
   );
   const unmarked = await cli([...args, "--config", "u.json"], requests);
   assert.equal(unmarked.code, 0, unmarked.stderr);
-  assert.match(unmarked.stdout, /8 without an expected result/);
+  assert.match(unmarked.stdout, /8 unmarked/);
   assert.equal(
     (await cli([...args, "--strict", "--config", "u.json"], requests)).code,
     1,

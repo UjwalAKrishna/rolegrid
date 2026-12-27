@@ -1,0 +1,105 @@
+{
+  "product": "rolegrid",
+  "tagline": "Replay captured requests as every account. See who can read what.",
+  "install": "npm install -g rolegrid",
+  "url": "https://rolegrid.pages.dev",
+  "accent": "#f472b6",
+  "og": {
+    "command": "npx rolegrid run",
+    "text": "\u001b[1mrequest                     alice           bob              carol            anonymous\u001b[22m\nGET /settings             \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 denied\u001b[39m\nGET /api/me               \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/invoices         \u001b[32m  200 baseline\u001b[39m  \u001b[31m! 200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/invoices/101     \u001b[32m  200 baseline\u001b[39m  \u001b[31m! 200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/projects/7       \u001b[32m  200 baseline\u001b[39m  \u001b[32m  404 denied   \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/reports/revenue  \u001b[32m  200 baseline\u001b[39m  \u001b[31m! 200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[31m! 200 same\u001b[39m\nGET /health               \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  200 same\u001b[39m\nGET /api/admin/users      \u001b[31m! 200 same    \u001b[39m  \u001b[31m! 200 different\u001b[39m  \u001b[32m  200 baseline \u001b[39m  \u001b[32m  401 denied\u001b[39m"
+  },
+  "scenes": [
+    {
+      "title": "Import a capture",
+      "caption": "Requests from a browser or Burp Suite. Captured credentials and other hosts are left out.",
+      "hold": 4000,
+      "steps": [
+        {
+          "type": "command",
+          "text": "npx rolegrid import alice.har --as alice"
+        },
+        {
+          "type": "output",
+          "text": "Added 8 requests as alice to requests.json. Captured credentials were left out.\nDropped: 1 static file, 1 host not listed (analytics.example.net)\n1 write, replayed only with --allow-writes\n"
+        },
+        {
+          "type": "pause",
+          "ms": 500
+        },
+        {
+          "type": "command",
+          "text": "npx rolegrid import carol.sh --as carol"
+        },
+        {
+          "type": "output",
+          "text": "Added 1 request as carol to requests.json. Captured credentials were left out.\n"
+        }
+      ]
+    },
+    {
+      "title": "Read the grid",
+      "caption": "Every request, sent as every account and as nobody. Bob belongs to another customer.",
+      "hold": 6000,
+      "steps": [
+        {
+          "type": "command",
+          "text": "npx rolegrid run"
+        },
+        {
+          "type": "output",
+          "text": "\u001b[1mrequest                     alice           bob              carol            anonymous\u001b[22m\nGET /settings             \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 denied\u001b[39m\nGET /api/me               \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/invoices         \u001b[32m  200 baseline\u001b[39m  \u001b[31m! 200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/invoices/101     \u001b[32m  200 baseline\u001b[39m  \u001b[31m! 200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/projects/7       \u001b[32m  200 baseline\u001b[39m  \u001b[32m  404 denied   \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/reports/revenue  \u001b[32m  200 baseline\u001b[39m  \u001b[31m! 200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[31m! 200 same\u001b[39m\nGET /health               \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  200 same\u001b[39m\nGET /api/admin/users      \u001b[31m! 200 same    \u001b[39m  \u001b[31m! 200 different\u001b[39m  \u001b[32m  200 baseline \u001b[39m  \u001b[32m  401 denied\u001b[39m\n\n"
+        },
+        {
+          "type": "pause",
+          "ms": 6500
+        },
+        {
+          "type": "output",
+          "text": "\u001b[1mUnexpected (6)\u001b[22m\n  \u001b[31m!\u001b[39m GET /api/invoices\n      bob got the same content as alice (200), expected: content of its own\n  \u001b[31m!\u001b[39m GET /api/invoices/101\n      bob got the same content as alice (200), expected: denied\n  \u001b[31m!\u001b[39m GET /api/reports/revenue\n      bob got the same content as alice (200), expected: denied\n  \u001b[31m!\u001b[39m GET /api/reports/revenue\n      anonymous got the same content as alice (200), expected: denied\n  \u001b[31m!\u001b[39m GET /api/admin/users\n      alice got the same content as carol (200), expected: denied\n  \u001b[31m!\u001b[39m GET /api/admin/users\n      bob got an answer with other content (200), expected: denied\n\n8 requests, 49 sends: 26 as expected, 6 unexpected, 0 inconclusive, 0 unmarked\n1 write skipped; replay writes with --allow-writes\nSaved rolegrid-runs/2026-12-27T19-49-16-881Z.json\n"
+        }
+      ]
+    },
+    {
+      "title": "Fix, run again, compare",
+      "caption": "With the mistakes fixed, the run exits with 0, and diff shows what changed.",
+      "hold": 5000,
+      "steps": [
+        {
+          "type": "command",
+          "text": "npx rolegrid run"
+        },
+        {
+          "type": "output",
+          "text": "\u001b[1mrequest                     alice           bob              carol            anonymous\u001b[22m\nGET /settings             \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 denied\u001b[39m\nGET /api/me               \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/invoices         \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 different\u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/invoices/101     \u001b[32m  200 baseline\u001b[39m  \u001b[32m  404 denied   \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/projects/7       \u001b[32m  200 baseline\u001b[39m  \u001b[32m  404 denied   \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /api/reports/revenue  \u001b[32m  200 baseline\u001b[39m  \u001b[32m  404 denied   \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  401 denied\u001b[39m\nGET /health               \u001b[32m  200 baseline\u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  200 same     \u001b[39m  \u001b[32m  200 same\u001b[39m\nGET /api/admin/users      \u001b[32m  403 denied  \u001b[39m  \u001b[32m  403 denied   \u001b[39m  \u001b[32m  200 baseline \u001b[39m  \u001b[32m  401 denied\u001b[39m\n\n8 requests, 49 sends: 32 as expected, 0 unexpected, 0 inconclusive, 0 unmarked\n1 write skipped; replay writes with --allow-writes\nSaved rolegrid-runs/2026-12-27T19-49-20-360Z.json\n"
+        },
+        {
+          "type": "pause",
+          "ms": 2500
+        },
+        {
+          "type": "command",
+          "text": "npx rolegrid diff"
+        },
+        {
+          "type": "output",
+          "text": "\u001b[32mfixed      \u001b[39m  GET /api/invoices\n             bob: 200 same -> 200 different\n\u001b[32mfixed      \u001b[39m  GET /api/invoices/101\n             bob: 200 same -> 404 denied\n\u001b[32mfixed      \u001b[39m  GET /api/reports/revenue\n             bob: 200 same -> 404 denied\n\u001b[32mfixed      \u001b[39m  GET /api/reports/revenue\n             anonymous: 200 same -> 401 denied\n\u001b[32mfixed      \u001b[39m  GET /api/admin/users\n             alice: 200 same -> 403 denied\n\u001b[32mfixed      \u001b[39m  GET /api/admin/users\n             bob: 200 different -> 403 denied\n\n6 results changed.\n"
+        }
+      ]
+    },
+    {
+      "title": "Hand it over",
+      "caption": "A report in one HTML file: no scripts, no response bodies.",
+      "hold": 2500,
+      "steps": [
+        {
+          "type": "command",
+          "text": "npx rolegrid report"
+        },
+        {
+          "type": "output",
+          "text": "Wrote rolegrid-report.html\n"
+        }
+      ]
+    }
+  ]
+}
