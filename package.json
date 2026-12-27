@@ -1,0 +1,54 @@
+{
+  "name": "rolegrid",
+  "version": "1.0.0",
+  "description": "Replays captured requests as every account and shows who can read what, in a grid you can check in CI.",
+  "type": "module",
+  "bin": {
+    "rolegrid": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/UjwalAKrishna/rolegrid.git"
+  },
+  "homepage": "https://rolegrid.pages.dev",
+  "bugs": {
+    "url": "https://github.com/UjwalAKrishna/rolegrid/issues"
+  },
+  "license": "MIT",
+  "author": "Ujwal A Krishna",
+  "keywords": [
+    "security",
+    "security-testing",
+    "access-control",
+    "authorization",
+    "authorized-testing",
+    "idor",
+    "bola",
+    "multi-tenant",
+    "rbac",
+    "har",
+    "burp",
+    "regression-testing",
+    "ci",
+    "cli"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
