@@ -11,6 +11,7 @@
       "**",
       "!**/*.md",
       "!dist",
+      "!test/fixtures",
       "!website",
       "!assets",
       "!scripts/demo"
