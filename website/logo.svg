@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 80" width="296" height="80" role="img" aria-labelledby="t">
+  <title id="t">rolegrid</title>
+  <g fill="none" stroke="#7a8794" stroke-width="4">
+    <rect x="12" y="14" width="14" height="14" rx="3"/><rect x="33" y="14" width="14" height="14" rx="3"/><rect x="54" y="14" width="14" height="14" rx="3"/>
+    <rect x="12" y="35" width="14" height="14" rx="3"/><rect x="54" y="35" width="14" height="14" rx="3"/>
+    <rect x="12" y="56" width="14" height="14" rx="3"/><rect x="33" y="56" width="14" height="14" rx="3"/><rect x="54" y="56" width="14" height="14" rx="3"/>
+  </g>
+  <rect x="30" y="32" width="20" height="20" rx="5" fill="#d1478f"/>
+  <text x="86" y="56" textLength="200" lengthAdjust="spacingAndGlyphs" font-family="ui-monospace,'Cascadia Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="42" font-weight="700" fill="#7a8794">role<tspan fill="#d1478f">grid</tspan></text>
+</svg>

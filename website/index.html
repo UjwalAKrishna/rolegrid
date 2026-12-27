@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rolegrid: see which account can read what</title>
+<meta name="description" content="Replays captured requests as every account and shows who can read what. For access-control testing of apps you own or are authorised to test.">
+<link rel="canonical" href="https://rolegrid.pages.dev/">
+<meta name="theme-color" content="#08060b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#faf7fa" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark light">
+<meta property="og:type" content="website">
+<meta property="og:title" content="rolegrid: see which account can read what">
+<meta property="og:description" content="Replays captured requests as every account and shows who can read what. For access-control testing of apps you own or are authorised to test.">
+<meta property="og:url" content="https://rolegrid.pages.dev/">
+<meta property="og:image" content="https://rolegrid.pages.dev/og-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="rolegrid output: a grid of requests by account, with six results marked as unexpected">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="rolegrid: see which account can read what">
+<meta name="twitter:description" content="Replays captured requests as every account and shows who can read what. For access-control testing of apps you own or are authorised to test.">
+<meta name="twitter:image" content="https://rolegrid.pages.dev/og-preview.png">
+<link rel="icon" href="favicon.svg?v=1" type="image/svg+xml">
+<link rel="stylesheet" href="terminal-player.css?v=1">
+<link rel="stylesheet" href="styles.css?v=1">
+<script type="module" src="app.js?v=1"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"></div>
+<div class="backdrop" aria-hidden="true"><i class="grid"></i><i class="glow one"></i><i class="glow two"></i><i class="glow three"></i></div>
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="./"><img src="logo.svg?v=1" alt="rolegrid" width="133" height="36"></a>
+    <nav aria-label="Primary">
+      <a href="#grid">Grid</a>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+      <a class="nav-gh" href="https://github.com/UjwalAKrishna/rolegrid">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>For authorised access-control testing</p>
+    <h1 id="hero-title">Same request. <span class="grad">Every account.</span></h1>
+    <p class="lede">rolegrid takes requests you captured, replays them as each of your test accounts and as nobody, and shows in one grid who can read what they should not.</p>
+    <div class="ring pill">
+      <div class="command">
+        <span class="dollar" aria-hidden="true">$</span>
+        <pre tabindex="0"><code id="hero-command">npm install -g rolegrid</code></pre>
+        <button type="button" class="copy" data-copy="hero-command" aria-label="Copy the install command">Copy</button>
+      </div>
+    </div>
+    <p class="actions">
+      <a class="button primary magnetic" href="https://github.com/UjwalAKrishna/rolegrid">View on GitHub</a>
+      <a class="button magnetic" href="#demo">Watch the demo</a>
+    </p>
+    <p class="note">Node.js 22 or later. No runtime dependencies. MIT licence.</p>
+
+    <div id="replay" class="stage">
+      <h2 class="visually-hidden">Replay of the real output</h2>
+      <div class="tilt">
+        <div id="terminal">
+          <p class="fallback">The interactive replay needs JavaScript. The examples below show the same output.</p>
+        </div>
+      </div>
+      <p class="stage-note">Captured by running the CLI against the example app in the repository. Pick a scene.</p>
+    </div>
+  </section>
+
+  <section id="grid" class="wrap section" aria-labelledby="grid-title">
+    <div class="head" data-reveal>
+      <p class="kicker">The grid</p>
+      <h2 id="grid-title">Bob can open Alice's invoice.</h2>
+      <p>He works for another customer. His browser never shows him the link, so nobody noticed. Asking the same question as every account is dull work by hand, and it starts from zero with every release.</p>
+    </div>
+    <div class="access glass" id="access" data-reveal>
+      <table>
+        <caption class="visually-hidden">Five requests to the example app, sent as four accounts</caption>
+        <thead>
+          <tr><td></td><th scope="col">alice<small>Acme</small></th><th scope="col">bob<small>Globex</small></th><th scope="col">carol<small>Acme, admin</small></th><th scope="col">nobody<small>no sign-in</small></th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">GET /api/me</th><td class="tile">200 baseline<small>as expected</small></td><td class="tile">200 different<small>as expected</small></td><td class="tile">200 different<small>as expected</small></td><td class="tile">401 denied<small>as expected</small></td></tr>
+          <tr><th scope="row">GET /api/invoices/101</th><td class="tile">200 baseline<small>as expected</small></td><td class="tile bad" data-fixed="404 denied">200 same<small>unexpected</small></td><td class="tile">200 same<small>as expected</small></td><td class="tile">401 denied<small>as expected</small></td></tr>
+          <tr><th scope="row">GET /api/projects/7</th><td class="tile">200 baseline<small>as expected</small></td><td class="tile">404 denied<small>as expected</small></td><td class="tile">200 same<small>as expected</small></td><td class="tile">401 denied<small>as expected</small></td></tr>
+          <tr><th scope="row">GET /api/reports/revenue</th><td class="tile">200 baseline<small>as expected</small></td><td class="tile bad" data-fixed="404 denied">200 same<small>unexpected</small></td><td class="tile">200 same<small>as expected</small></td><td class="tile bad" data-fixed="401 denied">200 same<small>unexpected</small></td></tr>
+          <tr><th scope="row">GET /health</th><td class="tile">200 baseline<small>as expected</small></td><td class="tile">200 same<small>as expected</small></td><td class="tile">200 same<small>as expected</small></td><td class="tile">200 same<small>as expected</small></td></tr>
+        </tbody>
+      </table>
+      <div class="access-foot">
+        <p id="access-summary" aria-live="polite" data-fixed="The same requests with the mistakes fixed. Every result is as expected, and the exit code is 0.">Results from the example app. Three of these answers went to someone who should have been denied.</p>
+        <button type="button" class="button" id="access-toggle" hidden>Fix the app and run again</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="notice-title">
+    <div class="head" data-reveal>
+      <p class="kicker">Read this first</p>
+      <h2 id="notice-title">What it cannot do for you</h2>
+    </div>
+    <div class="notice">
+      <article class="card" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <h3>It cannot grant permission</h3>
+        <p>Test only systems you own or have written permission to test. Requests go only to the hosts you list. rolegrid cannot tell whether you were allowed to list them.</p>
+      </article>
+      <article class="card" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5M8.5 11h5"/></svg>
+        <h3>It does not look for more</h3>
+        <p>It checks the requests you captured and nothing else. It does not crawl, scan, guess ids or change parameters. No finding means no finding in these requests.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="features" class="wrap section" aria-labelledby="features-title">
+    <div class="head" data-reveal>
+      <p class="kicker">Features</p>
+      <h2 id="features-title">Built to not fool you</h2>
+    </div>
+    <div class="bento">
+      <article class="card span3" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h11M4 12h7M4 17h11"/><path d="m17 10 3 2-3 2"/></svg>
+        <h3>Learns what changes</h3>
+        <p>The first account asks twice, before and after everyone else. Request ids and timestamps that differ between its two answers are left out of the comparison. Array order never counts. Ids that stay the same do.</p>
+      </article>
+      <article class="card span3" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.5v.5"/></svg>
+        <h3>No false calm</h3>
+        <p>An expired session is denied everywhere, which looks just like good access control. Sign-in checks before and after the run catch it. A result that proves nothing is inconclusive and never a pass.</p>
+      </article>
+      <article class="card span2" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4"/><path d="M4 17v3h16v-3"/></svg>
+        <h3>HAR, Burp, cURL</h3>
+        <p>Import what your browser or Burp Suite saved. Captured cookies and tokens are removed, and other hosts are dropped.</p>
+      </article>
+      <article class="card span2" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/><path d="M5 20h14"/></svg>
+        <h3>Expected results</h3>
+        <p>Rules say who has access, who gets content of their own, and who must be denied. The exit code tells your CI job.</p>
+      </article>
+      <article class="card span2" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M17 4v16"/><path d="M4 8h6M14 16h6"/></svg>
+        <h3>Compare runs</h3>
+        <p>Every run is saved. <code>diff</code> shows new failures, fixes and other changes since the last one.</p>
+      </article>
+      <article class="card span3" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <h3>Read-only by default</h3>
+        <p>Only <code>GET</code>, <code>HEAD</code> and <code>OPTIONS</code> are replayed, one at a time and no faster than the rate you set. Writes need <code>--allow-writes</code>. Redirects are compared, never followed.</p>
+      </article>
+      <article class="card span3" data-reveal>
+        <svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/></svg>
+        <h3>A report you can attach</h3>
+        <p>One HTML file without scripts, for your report or a ticket. Runs and reports contain no response bodies and no credentials.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="how-title">
+    <div class="head" data-reveal>
+      <p class="kicker">How it works</p>
+      <h2 id="how-title">Three steps</h2>
+    </div>
+    <ol class="steps" data-reveal>
+      <li><span class="num" aria-hidden="true">1</span><h3>Capture</h3><p>Sign in as one test account, use your app, and save the traffic from the browser or Burp Suite.</p></li>
+      <li><span class="num" aria-hidden="true">2</span><h3>Name the accounts</h3><p>List hosts and accounts in <code>rolegrid.json</code>. Credentials come from environment variables.</p></li>
+      <li><span class="num" aria-hidden="true">3</span><h3>Run</h3><p>Read the grid, mark what you expect, and run it again after the fix and in CI.</p></li>
+    </ol>
+  </section>
+
+  <section class="wrap section" aria-labelledby="output-title">
+    <div class="head" data-reveal>
+      <p class="kicker">Examples</p>
+      <h2 id="output-title">Real commands, real output</h2>
+      <p>From the example app in the repository, shortened where marked.</p>
+    </div>
+    <div class="outputs">
+      <figure class="console block" data-reveal>
+        <figcaption>What went wrong, in words</figcaption>
+        <pre tabindex="0"><code>$ npx rolegrid run
+<span class="d">...</span>
+Unexpected (6)
+  <span class="r">!</span> GET /api/invoices
+      bob got the same content as alice (200),
+      expected: content of its own
+  <span class="r">!</span> GET /api/invoices/101
+      bob got the same content as alice (200),
+      expected: denied
+<span class="d">...</span></code></pre>
+      </figure>
+      <figure class="console block" data-reveal>
+        <figcaption>After the fix</figcaption>
+        <pre tabindex="0"><code>$ npx rolegrid diff
+<span class="g">fixed</span>        GET /api/invoices
+             bob: 200 same -&gt; 200 different
+<span class="g">fixed</span>        GET /api/invoices/101
+             bob: 200 same -&gt; 404 denied
+<span class="g">fixed</span>        GET /api/reports/revenue
+             anonymous: 200 same -&gt; 401 denied
+<span class="d">...</span>
+6 results changed.</code></pre>
+      </figure>
+      <figure class="console block" data-reveal>
+        <figcaption>rolegrid.json</figcaption>
+        <pre tabindex="0"><code>{
+  "engagement": "ACME web test, ref 2026-014",
+  "hosts": ["app.example.com"],
+  "accounts": {
+    "alice": {
+      "headers": {
+        "Authorization": "Bearer ${ALICE_TOKEN}"
+      },
+      "check": {
+        "url": "https://app.example.com/api/me",
+        "body": "alice@"
+      }
+    },
+    "bob": {
+      "cookies": { "session": "${BOB_SESSION}" }
+    }
+  },
+  "expect": [
+    { "path": "/api/me", "separate": ["users"] },
+    { "path": "/api/orders/*", "allow": ["owner"] }
+  ]
+}</code></pre>
+      </figure>
+      <div class="card flags" data-reveal>
+        <h3>Commands</h3>
+        <dl>
+          <div><dt><code>init &lt;host&gt;</code></dt><dd>Write a starter configuration</dd></div>
+          <div><dt><code>import &lt;file&gt;</code></dt><dd>Add captured requests</dd></div>
+          <div><dt><code>run</code></dt><dd>Replay and print the grid</dd></div>
+          <div><dt><code>diff</code></dt><dd>Compare the last two runs</dd></div>
+          <div><dt><code>report</code></dt><dd>Write the HTML report</dd></div>
+        </dl>
+        <h3 class="gap">Exit codes</h3>
+        <dl class="codes">
+          <div><dt>0</dt><dd>Everything is as expected</dd></div>
+          <div><dt>1</dt><dd>An unexpected result</dd></div>
+          <div><dt>2</dt><dd>Error, or a result that proves nothing</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="wrap section" aria-labelledby="install-title">
+    <div class="head" data-reveal>
+      <p class="kicker">Install</p>
+      <h2 id="install-title">Try it, then use your own app</h2>
+    </div>
+    <div class="tabs glass" data-tabs data-reveal>
+      <div class="panel" id="panel-own">
+        <h3>Your app</h3>
+        <p>Edit <code>rolegrid.json</code> after the first command: name your accounts and where their credentials come from.</p>
+        <div class="console">
+          <pre tabindex="0"><code id="snippet-own">npx rolegrid init app.example.com --engagement "REF-1"
+npx rolegrid import capture.har --as alice
+npx rolegrid run</code></pre>
+          <button type="button" class="copy" data-copy="snippet-own" aria-label="Copy the commands for your app">Copy</button>
+        </div>
+      </div>
+      <div class="panel" id="panel-try">
+        <h3>Example app</h3>
+        <p>A small app with two customers and four mistakes. It runs on your own machine, with no other system involved.</p>
+        <div class="console">
+          <pre tabindex="0"><code id="snippet-try">git clone https://github.com/UjwalAKrishna/rolegrid.git
+cd rolegrid &amp;&amp; npm ci &amp;&amp; npm run build
+node examples/app.mjs &amp;
+cd examples
+node ../dist/cli.js import alice.har --as alice
+node ../dist/cli.js import carol.sh --as carol
+node ../dist/cli.js run</code></pre>
+          <button type="button" class="copy" data-copy="snippet-try" aria-label="Copy the commands for the example app">Copy</button>
+        </div>
+      </div>
+      <div class="panel" id="panel-ci">
+        <h3>In CI</h3>
+        <p>Commit the configuration and the requests, keep credentials in secrets, and run against a test environment.</p>
+        <div class="console">
+          <pre tabindex="0"><code id="snippet-ci">- run: npx rolegrid@1 run --strict
+  env:
+    ALICE_TOKEN: ${{ secrets.ALICE_TOKEN }}
+    BOB_SESSION: ${{ secrets.BOB_SESSION }}</code></pre>
+          <button type="button" class="copy" data-copy="snippet-ci" aria-label="Copy the workflow step">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo" class="wrap section" aria-labelledby="demo-title">
+    <div class="head" data-reveal>
+      <p class="kicker">Demo</p>
+      <h2 id="demo-title">Watch it run</h2>
+    </div>
+    <div class="video ring" data-reveal>
+      <video controls muted playsinline preload="metadata" poster="poster.jpg?v=1" width="1920" height="1080">
+        <source src="demo.mp4?v=1" type="video/mp4">
+        <p>Your browser cannot play this video. <a href="demo.mp4?v=1">Download the demo (MP4)</a>.</p>
+      </video>
+    </div>
+  </section>
+
+  <section id="faq" class="wrap section narrow" aria-labelledby="faq-title">
+    <div class="head" data-reveal>
+      <p class="kicker">FAQ</p>
+      <h2 id="faq-title">Common questions</h2>
+    </div>
+    <div class="faq" data-reveal>
+      <details><summary>Where do my credentials go?</summary><p>To the hosts in your configuration, and nowhere else. They are read from environment variables and are not written to requests, runs or reports. Cookies and tokens in a capture are removed on import.</p></details>
+      <details><summary>What if a page answers 200 but refuses access?</summary><p>Put a piece of its text under <code>denied</code>, for example "Please sign in". Without that, a successful answer counts as access, so the refusal shows up as unexpected instead of passing silently.</p></details>
+      <details><summary>Can it log in for me?</summary><p>No. You supply a session or token for each account, and it stays the same for the whole run. Apps that change the session cookie on every request do not work.</p></details>
+      <details><summary>What does --allow-writes do?</summary><p>It also replays <code>POST</code>, <code>PUT</code>, <code>PATCH</code> and <code>DELETE</code>, once per account. Use test data you can lose. GraphQL queries sent with <code>POST</code> count as writes too.</p></details>
+      <details><summary>Two accounts get the same empty list. Is that a finding?</summary><p>It can be reported as one. The comparison needs something to compare, so give your test accounts different data.</p></details>
+      <details><summary>Does it work with HTML pages?</summary><p>Yes, piece by piece. A page whose length changes on every send cannot be compared, and rolegrid says so. JSON works best.</p></details>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="cta-title">
+    <div class="ring cta" data-reveal>
+      <div class="cta-inner">
+        <h2 id="cta-title">Ask as everyone, every release.</h2>
+        <p>Did it miss a difference, or report one that is not there? A small example in an issue helps.</p>
+        <div class="console compact">
+          <pre tabindex="0"><code id="cta-command">npm install -g rolegrid</code></pre>
+          <button type="button" class="copy" data-copy="cta-command" aria-label="Copy the install command">Copy</button>
+        </div>
+        <p class="actions">
+          <a class="button primary magnetic" href="https://github.com/UjwalAKrishna/rolegrid">View on GitHub</a>
+          <a class="button magnetic" href="https://github.com/UjwalAKrishna/rolegrid/issues">Report an issue</a>
+        </p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>For authorised testing only. Released under the <a href="https://github.com/UjwalAKrishna/rolegrid/blob/main/LICENSE">MIT licence</a>.</p>
+    <ul>
+      <li><a href="https://github.com/UjwalAKrishna/rolegrid">GitHub</a></li>
+      <li><a href="https://www.npmjs.com/package/rolegrid">npm</a></li>
+      <li><a href="https://github.com/UjwalAKrishna/rolegrid/issues">Issues</a></li>
+      <li><a href="https://github.com/UjwalAKrishna/rolegrid/blob/main/SECURITY.md">Security</a></li>
+      <li><a href="https://github.com/UjwalAKrishna/rolegrid#readme">Documentation</a></li>
+    </ul>
+  </div>
+</footer>
+<p id="status" class="visually-hidden" role="status"></p>
+</body>
+</html>
