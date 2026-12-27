@@ -1,0 +1,456 @@
+import { Comparer } from "./compare.ts";
+import {
+  type AccountCheck,
+  ANONYMOUS,
+  type Config,
+  type Credentials,
+} from "./config.ts";
+import {
+  looksLikeCredential,
+  READ_ONLY,
+  redactUrl,
+  requestId,
+  type StoredRequest,
+} from "./requests.ts";
+import { type Answer, BODY_LIMIT, type Send } from "./send.ts";
+import {
+  classify,
+  type Expectation,
+  expectation,
+  judge,
+  type Outcome,
+  type Verdict,
+} from "./verdict.ts";
+
+export interface Cell {
+  status: number | null;
+  outcome: Outcome;
+  expected: Expectation | null;
+  verdict: Verdict;
+  bytes: number;
+  ms: number;
+  note: string | null;
+  /** Where the content differs from the baseline, at most 20 places. */
+  differences: string[];
+}
+
+export interface Row {
+  id: string;
+  as: string;
+  method: string;
+  url: string;
+  ignored: string[];
+  cells: Record<string, Cell>;
+}
+
+export interface Run {
+  format: 1;
+  version: string;
+  engagement: string;
+  startedAt: string;
+  finishedAt: string;
+  accounts: string[];
+  sent: number;
+  skippedWrites: number;
+  warnings: string[];
+  rows: Row[];
+}
+
+export interface ReplayOptions {
+  config: Config;
+  credentials: Credentials[];
+  requests: StoredRequest[];
+  allowWrites: boolean;
+  version: string;
+  send: Send;
+  onRow?: (done: number, total: number) => void;
+}
+
+type Attempt = Answer | { failed: string };
+
+const MAX_DIFFERENCES = 20;
+/** Answers that a write earns because an earlier account already changed the thing. */
+const GONE = [404, 409, 410, 412];
+
+export async function replay(options: ReplayOptions): Promise<Run> {
+  const { config, credentials, allowWrites } = options;
+  const startedAt = new Date().toISOString();
+  let sent = 0;
+  const send: Send = (request) => {
+    sent++;
+    return options.send(request);
+  };
+  const everyone: Credentials[] = [
+    ...credentials,
+    { name: ANONYMOUS, headers: {} },
+  ];
+
+  const attempt = async (
+    request: StoredRequest,
+    account: Credentials,
+  ): Promise<Attempt> => {
+    try {
+      return await send({
+        ...request,
+        headers: withCredentials(request.headers, account, credentials),
+      });
+    } catch (error) {
+      return { failed: (error as Error).message || "the connection failed" };
+    }
+  };
+
+  const runnable = options.requests.filter(
+    ({ method }) => allowWrites || READ_ONLY.includes(method),
+  );
+  if (runnable.length === 0) {
+    throw new Error(
+      options.requests.length === 0
+        ? "There are no requests to replay"
+        : "Every request is a write. Nothing was sent; see --allow-writes",
+    );
+  }
+
+  const checks = config.accounts.filter(({ check }) => check !== null);
+  for (const { name, check } of checks) {
+    const problem = await signedIn(
+      check as AccountCheck,
+      account(name),
+      config,
+      send,
+    );
+    if (problem)
+      throw new Error(
+        `The check for ${name} failed: ${problem}. Nothing else was sent.`,
+      );
+    if (
+      !(await signedIn(check as AccountCheck, account(ANONYMOUS), config, send))
+    ) {
+      throw new Error(
+        `The check for ${name} also passes without credentials, so it proves nothing. Choose a page that needs a sign-in, or text that only ${name} sees.`,
+      );
+    }
+  }
+
+  const rows: Row[] = [];
+  for (const request of runnable) {
+    const isRead = READ_ONLY.includes(request.method);
+    rows.push(await (isRead ? replayRead(request) : replayWrite(request)));
+    options.onRow?.(rows.length, runnable.length);
+  }
+
+  const warnings: string[] = [];
+  for (const { name, check } of config.accounts) {
+    if (check) {
+      const problem = await signedIn(check, account(name), config, send);
+      if (!problem) continue;
+      warnings.push(
+        `${name} was signed out during the run (${problem}); its denied results prove nothing.`,
+      );
+      for (const row of rows) {
+        const cell = row.cells[name];
+        if (cell?.outcome !== "denied") continue;
+        cell.verdict = "inconclusive";
+        cell.note = "the account was signed out during the run";
+      }
+    } else if (
+      rows.every((row) =>
+        ["denied", "error"].includes(row.cells[name]?.outcome ?? ""),
+      )
+    ) {
+      warnings.push(
+        `${name} got nothing at all. Its session may have expired; add a "check" to be sure.`,
+      );
+      for (const row of rows) {
+        const cell = row.cells[name];
+        if (cell?.verdict !== "pass") continue;
+        cell.verdict = "inconclusive";
+        cell.note =
+          "the account got nothing at all, so its session may have expired";
+      }
+    }
+  }
+
+  return {
+    format: 1,
+    version: options.version,
+    engagement: config.engagement,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    accounts: everyone.map(({ name }) => name),
+    sent,
+    skippedWrites: options.requests.length - runnable.length,
+    warnings,
+    rows,
+  };
+
+  function account(name: string): Credentials {
+    const found = everyone.find((entry) => entry.name === name);
+    if (!found) throw new Error(`"${name}" is not an account`);
+    return found;
+  }
+
+  function toRow(
+    request: StoredRequest,
+    ignored: string[],
+    cells: Map<string, Cell>,
+  ): Row {
+    return {
+      id: requestId(request),
+      as: request.as,
+      method: request.method,
+      url: redactUrl(request.url),
+      ignored,
+      cells: Object.fromEntries(
+        everyone.map(({ name }) => [name, cells.get(name) as Cell]),
+      ),
+    };
+  }
+
+  /**
+   * The baseline goes first and last. A clock or counter that moved between the baseline and any
+   * other answer has then also moved between the two baseline answers, so it is known to change.
+   */
+  async function replayRead(request: StoredRequest): Promise<Row> {
+    const owner = account(request.as);
+    const first = await attempt(request, owner);
+    const others = new Map<string, Attempt>();
+    for (const other of everyone) {
+      if (other !== owner)
+        others.set(other.name, await attempt(request, other));
+    }
+    const second = await attempt(request, owner);
+
+    const kindOf = (answer: Attempt) =>
+      "failed" in answer
+        ? "error"
+        : classify(answer, request.url, config.denied);
+    const kinds = [kindOf(first), kindOf(second)];
+    const worked =
+      !("failed" in first) &&
+      !("failed" in second) &&
+      first.status === second.status &&
+      kinds.every((kind) => kind === "success" || kind === "redirect");
+    const comparer = worked
+      ? new Comparer(
+          comparableBody(first),
+          comparableBody(second),
+          config.ignore,
+        )
+      : null;
+
+    const cells = new Map<string, Cell>();
+    const judged = (
+      name: string,
+      answer: Attempt,
+      outcome: Outcome,
+      extra: Partial<Cell> = {},
+      comparable = true,
+    ) => {
+      const expected = expectation(config.expect, request, name);
+      cells.set(name, {
+        ...describe(answer),
+        outcome,
+        expected,
+        verdict: judge(expected, {
+          outcome,
+          baselineWorked: worked,
+          comparable,
+        }),
+        ...extra,
+      });
+    };
+
+    if (worked) {
+      judged(owner.name, first, "baseline");
+    } else {
+      const bad =
+        kinds[0] === "success" || kinds[0] === "redirect" ? second : first;
+      const kind = kindOf(bad);
+      judged(owner.name, bad, kind === "denied" ? "denied" : "error", {
+        // The owner being refused is a result of its own when that is what was expected.
+        ...(kind === "denied" &&
+          kinds[0] === kinds[1] &&
+          expectation(config.expect, request, owner.name) === "deny" && {
+            verdict: "pass",
+          }),
+        note:
+          "failed" in bad
+            ? bad.failed
+            : "the request does not work for the account it was captured with",
+      });
+    }
+
+    for (const [name, answer] of others) {
+      const kind = kindOf(answer);
+      if ("failed" in answer || kind === "error" || kind === "denied") {
+        judged(name, answer, kind === "denied" ? "denied" : "error");
+      } else if (!comparer || "failed" in first) {
+        judged(
+          name,
+          answer,
+          "different",
+          { note: "there is no baseline to compare with" },
+          false,
+        );
+      } else if (answer.truncated || first.truncated) {
+        judged(
+          name,
+          answer,
+          "different",
+          {
+            note: `not compared, larger than ${BODY_LIMIT / 1024 / 1024} MiB`,
+          },
+          false,
+        );
+      } else if (answer.status !== first.status) {
+        // A redirect where the baseline got content is not the content.
+        const outcome =
+          kind === "redirect" && kinds[0] === "success"
+            ? "denied"
+            : "different";
+        judged(name, answer, outcome, { differences: ["the status"] });
+      } else {
+        const { same, comparable, differences } = comparer.compare(
+          comparableBody(answer),
+        );
+        judged(
+          name,
+          answer,
+          same ? "same" : "different",
+          {
+            differences: differences.slice(0, MAX_DIFFERENCES),
+            ...(!comparable && {
+              note: "there is no stable content to compare",
+            }),
+          },
+          comparable,
+        );
+      }
+    }
+    return toRow(request, comparer?.learned ?? [], cells);
+  }
+
+  /** Each account sends a write once, the owner last, so that the others find the thing in place. */
+  async function replayWrite(request: StoredRequest): Promise<Row> {
+    const owner = account(request.as);
+    const answers = new Map<string, Attempt>();
+    for (const other of [
+      ...everyone.filter((entry) => entry !== owner).reverse(),
+      owner,
+    ]) {
+      answers.set(other.name, await attempt(request, other));
+    }
+    const kindOf = (answer: Attempt | undefined) =>
+      !answer || "failed" in answer
+        ? "error"
+        : classify(answer, request.url, config.denied);
+    const succeeded = (name: string) =>
+      ["success", "redirect"].includes(kindOf(answers.get(name)));
+    const cells = new Map<string, Cell>();
+    let changedBy: string | null = null;
+    for (const [name, answer] of answers) {
+      const kind = kindOf(answer);
+      const outcome: Outcome = succeeded(name)
+        ? name === owner.name
+          ? "baseline"
+          : "accepted"
+        : kind === "denied"
+          ? "denied"
+          : "error";
+      const expected = expectation(config.expect, request, name);
+      const gone =
+        changedBy !== null &&
+        !("failed" in answer) &&
+        GONE.includes(answer.status);
+      const baselineWorked = !gone && [...answers.keys()].some(succeeded);
+      cells.set(name, {
+        ...describe(answer),
+        outcome,
+        expected,
+        verdict: judge(expected, {
+          outcome,
+          baselineWorked,
+          comparable: false,
+        }),
+        ...(outcome === "denied" &&
+          gone && { note: `${changedBy} may already have changed it` }),
+      });
+      if (changedBy === null && succeeded(name)) changedBy = name;
+    }
+    return toRow(request, [], cells);
+  }
+}
+
+function describe(
+  answer: Attempt,
+): Pick<Cell, "status" | "bytes" | "ms" | "note" | "differences"> {
+  return "failed" in answer
+    ? { status: null, bytes: 0, ms: 0, note: answer.failed, differences: [] }
+    : {
+        status: answer.status,
+        bytes: answer.body.length,
+        ms: answer.ms,
+        note: answer.location === null ? null : redirectNote(answer.location),
+        differences: [],
+      };
+}
+
+/** Without the query, which can hold a token. */
+const redirectNote = (location: string) =>
+  `redirects to ${location.replace(/[?#].*$/s, "").slice(0, 200)}`;
+
+/** A redirect is its target; everything else is its body. */
+const comparableBody = (answer: Answer) =>
+  answer.status >= 300 && answer.location !== null
+    ? Buffer.from(answer.location.replace(/(?=[?&/])/g, "\n"))
+    : answer.body;
+
+/** The request with the credentials of one account, and with no other credentials. */
+function withCredentials(
+  headers: Record<string, string>,
+  account: Credentials,
+  accounts: readonly Credentials[],
+): Record<string, string> {
+  const managed = new Set(
+    accounts.flatMap((entry) =>
+      Object.keys(entry.headers).map((name) => name.toLowerCase()),
+    ),
+  );
+  const kept = Object.entries(headers).filter(
+    ([name]) => !managed.has(name.toLowerCase()) && !looksLikeCredential(name),
+  );
+  return { ...Object.fromEntries(kept), ...account.headers };
+}
+
+/** Returns why the check failed, or null when it passed. */
+async function signedIn(
+  check: AccountCheck,
+  account: Credentials,
+  config: Config,
+  send: Send,
+): Promise<string | null> {
+  let answer: Answer;
+  try {
+    answer = await send({
+      method: "GET",
+      url: check.url,
+      headers: account.headers,
+      body: null,
+    });
+  } catch (error) {
+    return (error as Error).message;
+  }
+  if (check.status !== null) {
+    if (answer.status !== check.status)
+      return `it answered ${answer.status}, not ${check.status}`;
+  } else if (classify(answer, check.url, config.denied) !== "success") {
+    return `it answered ${answer.status}`;
+  }
+  if (
+    check.body !== null &&
+    !answer.body.toString("utf8").includes(check.body)
+  ) {
+    return "the answer does not contain the expected text";
+  }
+  return null;
+}
