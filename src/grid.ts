@@ -134,7 +134,7 @@ export function renderGrid(run: Run, paint: Paint, columns: number): string {
   const count = totals(run);
   lines.push(
     "",
-    `${plural(run.rows.length, "request")}, ${plural(run.sent, "send")}: ${count.pass} as expected, ${count.fail} unexpected, ${count.inconclusive} inconclusive, ${count.unmarked} without an expected result`,
+    `${plural(run.rows.length, "request")}, ${plural(run.sent, "send")}: ${count.pass} as expected, ${count.fail} unexpected, ${count.inconclusive} inconclusive, ${count.unmarked} unmarked`,
   );
   if (run.skippedWrites > 0) {
     lines.push(
