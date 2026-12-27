@@ -99,7 +99,7 @@ test("learns the changing parts of HTML", () => {
   const page = (token: string, name: string) =>
     html(`<h1>Hi</h1>\n<p>${name}</p><input value="${token}">`);
   const comparer = new Comparer(page("a", "alice"), page("b", "alice"), []);
-  assert.deepEqual(comparer.learned, ["1 changing parts of the text"]);
+  assert.deepEqual(comparer.learned, ["1 changing part of the text"]);
   assert.ok(comparer.compare(page("c", "alice")).same);
   assert.ok(!comparer.compare(page("a", "bob")).same);
   assert.ok(!comparer.compare(html("<h1>Hi</h1>")).same);

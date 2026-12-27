@@ -213,8 +213,10 @@ export class Comparer {
 
   /** What differed between the two baseline answers, or was ignored by the user. */
   get learned(): string[] {
-    if (this.#positions.size > 0)
-      return [`${this.#positions.size} changing parts of the text`];
+    const count = this.#positions.size;
+    if (count > 0) {
+      return [`${count} changing part${count === 1 ? "" : "s"} of the text`];
+    }
     return [...this.#paths].sort();
   }
 
