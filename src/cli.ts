@@ -44,6 +44,7 @@ Flags:
   --as <account>         import: the account the capture was made with (required)
   --format <name>        import: har, burp or curl (default: detected)
   --allow-writes         run: also replay POST, PUT, PATCH, DELETE and so on
+  --follow-redirects     run: follow redirects of reads, to listed hosts only
   --strict               run: fail when a result has no expected result
   --config <file>        init, import, run: configuration (default: rolegrid.json)
   --requests <file>      import, run: requests file (default: requests.json);
@@ -64,6 +65,7 @@ const OPTIONS = {
   as: { type: "string" },
   format: { type: "string" },
   "allow-writes": { type: "boolean" },
+  "follow-redirects": { type: "boolean" },
   strict: { type: "boolean" },
   config: { type: "string" },
   requests: { type: "string" },
@@ -79,7 +81,15 @@ type Flag = keyof typeof OPTIONS;
 const FLAGS: Record<string, Flag[]> = {
   init: ["engagement", "config"],
   import: ["as", "format", "config", "requests"],
-  run: ["allow-writes", "strict", "config", "requests", "runs", "json"],
+  run: [
+    "allow-writes",
+    "follow-redirects",
+    "strict",
+    "config",
+    "requests",
+    "runs",
+    "json",
+  ],
   diff: ["runs", "json"],
   report: ["runs", "out"],
 };
@@ -259,6 +269,7 @@ async function run(rest: string[], values: Values): Promise<number> {
     credentials: resolveCredentials(config.accounts, process.env),
     requests,
     allowWrites: values["allow-writes"] ?? false,
+    followRedirects: values["follow-redirects"] ?? false,
     version: await readVersion(),
     send: createSender(config),
     onRow: (done, total) => {

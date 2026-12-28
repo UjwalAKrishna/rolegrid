@@ -5,14 +5,16 @@ import {
   type Config,
   type Credentials,
 } from "./config.ts";
+import { hostAllowed } from "./hosts.ts";
 import {
+  isSignOut,
   looksLikeCredential,
   READ_ONLY,
   redactUrl,
   requestId,
   type StoredRequest,
 } from "./requests.ts";
-import { type Answer, BODY_LIMIT, type Send } from "./send.ts";
+import { type Answer, BODY_LIMIT, type Outgoing, type Send } from "./send.ts";
 import {
   classify,
   type Expectation,
@@ -22,6 +24,15 @@ import {
   type Outcome,
   type Verdict,
 } from "./verdict.ts";
+
+/** One redirect that was met with --follow-redirects. */
+export interface Hop {
+  status: number;
+  /** Without the query, which can hold a token. */
+  to: string;
+  /** Why it was not followed, or null if it was. */
+  stopped: string | null;
+}
 
 export interface Cell {
   status: number | null;
@@ -33,6 +44,7 @@ export interface Cell {
   note: string | null;
   /** Where the content differs from the baseline, at most 20 places. */
   differences: string[];
+  redirects?: Hop[];
 }
 
 export interface Row {
@@ -64,15 +76,22 @@ export interface ReplayOptions {
   credentials: Credentials[];
   requests: StoredRequest[];
   allowWrites: boolean;
+  /** Follow redirects of read-only requests, to listed hosts only. */
+  followRedirects?: boolean;
   version: string;
   send: Send;
   onRow?: (done: number, total: number) => void;
 }
 
 /** `signedOut` says why an answer is worth nothing: it came from a session that had ended. */
-type Attempt = (Answer & { signedOut?: string }) | { failed: string };
+type Attempt =
+  (Reached & { signedOut?: string }) | { failed: string; hops: Hop[] };
+
+/** The last answer of a chain of redirects, and where it came from. */
+type Reached = Answer & { url: URL; hops: Hop[] };
 
 const MAX_DIFFERENCES = 20;
+const MAX_REDIRECTS = 10;
 /** Answers that a write earns because an earlier account already changed the thing. */
 const GONE = [404, 409, 410, 412];
 
@@ -94,15 +113,39 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     account: Credentials,
   ): Promise<Attempt> => {
     const { session } = account;
-    const once = () =>
-      send({
-        ...request,
-        headers: withCredentials(
-          request.headers,
-          account,
-          config.accounts.flatMap((entry) => Object.keys(entry.headers)),
-        ),
-      });
+    let hops: Hop[] = [];
+    const once = async (): Promise<Reached> => {
+      hops = [];
+      const headers = withCredentials(
+        request.headers,
+        account,
+        config.accounts.flatMap((entry) => Object.keys(entry.headers)),
+      );
+      let outgoing: Outgoing = { ...request, headers };
+      for (let ms = 0; ; ) {
+        const answer = await send(outgoing);
+        ms += answer.ms;
+        const { url } = outgoing;
+        const reached = { ...answer, ms, url, hops };
+        if (!options.followRedirects || !READ_ONLY.includes(request.method)) {
+          return reached;
+        }
+        // A redirect to a sign-in page is a refusal. The page behind it would look like access.
+        const refused =
+          session?.isLoggedOut(answer) ||
+          classify(answer, url, config.denied) === "denied";
+        const next = nextHop(answer, url, config, refused);
+        if (!next) return reached;
+        hops.push(next.hop);
+        if (next.hop.stopped !== null) return reached;
+        if (hops.length > MAX_REDIRECTS) {
+          throw new Error(`more than ${MAX_REDIRECTS} redirects`);
+        }
+        // Only 307 and 308 repeat the body.
+        const body = [307, 308].includes(answer.status) ? outgoing.body : null;
+        outgoing = { ...outgoing, url: next.url, body };
+      }
+    };
     try {
       const answer = await once();
       if (!session?.isLoggedOut(answer)) {
@@ -126,7 +169,10 @@ export async function replay(options: ReplayOptions): Promise<Run> {
       session.failed(signedOut);
       return { ...again, signedOut };
     } catch (error) {
-      return { failed: (error as Error).message || "the connection failed" };
+      return {
+        failed: (error as Error).message || "the connection failed",
+        hops,
+      };
     }
   };
 
@@ -262,11 +308,11 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     };
   }
 
-  function kind(answer: Attempt, request: StoredRequest): Kind {
+  function kindOf(answer: Attempt): Kind {
     if ("failed" in answer) return "error";
     // A sign-in page with status 200 is not a success.
     if (answer.signedOut) return "denied";
-    return classify(answer, request.url, config.denied);
+    return classify(answer, answer.url, config.denied);
   }
 
   /**
@@ -283,7 +329,6 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     }
     const second = await attempt(request, owner);
 
-    const kindOf = (answer: Attempt) => kind(answer, request);
     const kinds = [kindOf(first), kindOf(second)];
     const worked =
       !("failed" in first) &&
@@ -373,14 +418,20 @@ export async function replay(options: ReplayOptions): Promise<Run> {
         const { same, comparable, differences } = comparer.compare(
           comparableBody(answer),
         );
+        // Sent somewhere else, where the account in the capture got its answer directly.
+        const away =
+          answer.hops.some(({ stopped }) => stopped === null) &&
+          first.hops.length === 0;
         judged(
           name,
           answer,
-          same ? "same" : "different",
+          same ? "same" : away ? "denied" : "different",
           {
             differences: differences.slice(0, MAX_DIFFERENCES),
             ...(!comparable && {
               note: "there is no stable content to compare",
+              // It may still be the same thing at another address.
+              ...(away && { verdict: "inconclusive" as const }),
             }),
           },
           comparable,
@@ -404,10 +455,10 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     ]) {
       answers.set(other.name, await attempt(request, other));
     }
-    const kindOf = (answer: Attempt | undefined) =>
-      answer ? kind(answer, request) : "error";
-    const succeeded = (name: string) =>
-      ["success", "redirect"].includes(kindOf(answers.get(name)));
+    const succeeded = (name: string) => {
+      const answer = answers.get(name);
+      return answer && ["success", "redirect"].includes(kindOf(answer));
+    };
     const cells = new Map<string, Cell>();
     let changedBy: string | null = null;
     for (const [name, answer] of answers) {
@@ -445,21 +496,70 @@ export async function replay(options: ReplayOptions): Promise<Run> {
 
 function describe(
   answer: Attempt,
-): Pick<Cell, "status" | "bytes" | "ms" | "note" | "differences"> {
+): Omit<Cell, "outcome" | "expected" | "verdict"> {
+  const redirects = answer.hops.length > 0 ? { redirects: answer.hops } : {};
   return "failed" in answer
-    ? { status: null, bytes: 0, ms: 0, note: answer.failed, differences: [] }
+    ? {
+        status: null,
+        bytes: 0,
+        ms: 0,
+        note: answer.failed,
+        differences: [],
+        ...redirects,
+      }
     : {
         status: answer.status,
         bytes: answer.body.length,
         ms: answer.ms,
         note: answer.location === null ? null : redirectNote(answer.location),
         differences: [],
+        ...redirects,
       };
 }
 
-/** Without the query, which can hold a token. */
+/** Without the query and user name, which can hold a token or a password. */
+const withoutQuery = (location: string) =>
+  location
+    .replace(/[?#].*$/s, "")
+    .replace(/^([a-z][a-z\d+.-]*:)?\/\/[^/]*@/i, "$1//")
+    .slice(0, 200);
+
 const redirectNote = (location: string) =>
-  `redirects to ${location.replace(/[?#].*$/s, "").slice(0, 200)}`;
+  `redirects to ${withoutQuery(location)}`;
+
+/** Where a redirect leads and whether to go there. Undefined if the answer is not a redirect. */
+function nextHop(
+  { status, location }: Answer,
+  from: URL,
+  { hosts }: Config,
+  refused: boolean,
+): { hop: Hop; url: URL } | undefined {
+  if (![301, 302, 303, 307, 308].includes(status) || location === null) {
+    return undefined;
+  }
+  const hop = (to: string, stopped: string | null): Hop => ({
+    status,
+    to: withoutQuery(to),
+    stopped,
+  });
+  let url: URL;
+  try {
+    url = new URL(location, from);
+  } catch {
+    return { hop: hop(location, "not a URL"), url: from };
+  }
+  url.username = "";
+  url.password = "";
+  url.hash = "";
+  const stopped = !hostAllowed(hosts, url)
+    ? 'not in "hosts"'
+    : refused
+      ? "counts as a refusal"
+      : isSignOut(url)
+        ? "signs out"
+        : null;
+  return { hop: hop(url.href, stopped), url };
+}
 
 /** A redirect is its target; everything else is its body. */
 const comparableBody = (answer: Answer) =>
@@ -518,6 +618,12 @@ function withoutSecrets(run: Run, credentials: readonly Credentials[]): Run {
             ...cell,
             note: cell.note === null ? null : mask(cell.note),
             differences: cell.differences.map(mask),
+            ...(cell.redirects && {
+              redirects: cell.redirects.map((hop) => ({
+                ...hop,
+                to: mask(hop.to),
+              })),
+            }),
           },
         ]),
       ),

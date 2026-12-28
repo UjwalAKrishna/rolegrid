@@ -70,6 +70,7 @@ rolegrid run
 | `--as <account>` | `import` | The account the capture was made with |
 | `--format <name>` | `import` | `har`, `burp` or `curl`. Detected by default |
 | `--allow-writes` | `run` | Also replay requests other than `GET`, `HEAD` and `OPTIONS` |
+| `--follow-redirects` | `run` | Follow redirects of `GET`, `HEAD` and `OPTIONS` requests, to hosts in `hosts` only |
 | `--strict` | `run` | Fail when a result has no expected result |
 | `--config <file>` | `init`, `import`, `run` | Configuration (default `rolegrid.json`) |
 | `--requests <file>` | `import`, `run` | Requests file (default `requests.json`). `-` is stdout or stdin |
@@ -166,6 +167,18 @@ A result is **inconclusive** when it proves nothing: an error, a baseline that d
 
 `!` marks an unexpected result and `?` an inconclusive one.
 
+### Redirects
+
+By default a redirect is not followed and its target is compared. With `--follow-redirects`, `run` goes on to the last answer and compares that, which shows whether a redirect leads to the same content. Every hop is listed for each account, in the grid, the JSON and the report, without its query.
+
+A redirect is not followed, and listed with the reason, when it
+
+- leaves the hosts in `hosts`,
+- counts as a refusal, such as a redirect to a sign-in page,
+- is a sign-out link, which would end the session.
+
+An account that is redirected where the baseline got its answer directly is `same` if it ends up with the same content, and `denied` otherwise. More than 10 redirects are an `error`. Writes are never followed.
+
 ## Import
 
 Captured `Authorization` and `Cookie` headers, common API key, token and CSRF headers, and every header that one of your accounts sets are removed. They are never written to `requests.json`. Everything else is kept, including a tenant header.
@@ -202,7 +215,6 @@ Check `requests.json` before you commit it: bodies and URLs are stored as captur
 - It checks the requests you give it and nothing else. It does not crawl, scan, guess ids or change parameters. No finding means no finding in these requests.
 - New cookies in answers are ignored, except in the answer to a refresh request, so sessions that rotate on every request do not work. A sign-in that takes more than one request, or a one-time code, does not work either.
 - Every account's credentials go to every host in `hosts`.
-- Redirects are not followed; their target is compared instead.
 - Two accounts that both have an empty list, or the same data, look the same. Give test accounts different data.
 - HTML and other text is compared piece by piece. If the page has a different number of pieces on each send, it cannot be compared. Values that are fixed for a session but differ between accounts, such as a CSRF token, count as different content unless they are in `ignore`, which works for JSON only.
 - Bodies over 5 MiB are not compared.

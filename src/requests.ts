@@ -67,6 +67,8 @@ const STATIC_FILE =
   /\.(?:avif|bmp|css|eot|gif|ico|jpe?g|js|map|mjs|mp4|otf|png|svg|ttf|wasm|webm|webp|woff2?)$/i;
 const SIGN_OUT = /\/(?:log|sign)[-_]?(?:out|off)\/?$/i;
 
+export const isSignOut = (url: URL) => SIGN_OUT.test(url.pathname);
+
 export interface ImportSummary {
   requests: StoredRequest[];
   dropped: Record<string, number>;
@@ -114,7 +116,7 @@ export function selectRequests(
       drop("static file");
       continue;
     }
-    if (SIGN_OUT.test(url.pathname)) {
+    if (isSignOut(url)) {
       drop("sign-out link");
       continue;
     }

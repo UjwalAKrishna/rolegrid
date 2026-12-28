@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cellText, explain, labeller, plural } from "./grid.ts";
+import { cellText, explain, hopText, labeller, plural } from "./grid.ts";
 import type { Cell, Run } from "./replay.ts";
 import { totals } from "./runs.ts";
 
@@ -42,6 +42,7 @@ td { white-space: nowrap; } td small, th small { display: block; color: var(--mu
 td.pass { background: var(--pass-bg); color: var(--pass); } td.fail { background: var(--fail-bg); color: var(--fail); font-weight: 600; }
 td.inconclusive { background: var(--unsure-bg); color: var(--unsure); }
 td.pass small, td.fail small, td.inconclusive small { color: inherit; font-weight: 400; }
+small.hop { min-width: 14rem; white-space: normal; overflow-wrap: anywhere; }
 label { display: inline-block; margin-bottom: .75rem; } body:has(#only:checked) tr.quiet { display: none; }
 .findings { margin: 0; padding: 0; list-style: none; } .findings li { margin-bottom: .6rem; padding: .75rem 1rem; border: 1px solid var(--line); border-left: 4px solid var(--unsure); border-radius: 6px; background: var(--card); overflow-wrap: anywhere; }
 .findings li.fail { border-left-color: var(--fail); } .findings p { margin: .25rem 0 0; } .findings small { color: var(--muted); }
@@ -70,7 +71,10 @@ export function renderHtml(run: Run): string {
   const body = run.rows.map((row) => {
     const cells = run.accounts.map((account) => {
       const cell = row.cells[account] as Cell;
-      return `<td class="${cell.verdict}">${safe(cellText(cell))}<small>${WORDS[cell.verdict]}</small></td>`;
+      const hops = (cell.redirects ?? [])
+        .map((hop) => `<small class="hop">${safe(hopText(hop))}</small>`)
+        .join("");
+      return `<td class="${cell.verdict}">${safe(cellText(cell))}<small>${WORDS[cell.verdict]}</small>${hops}</td>`;
     });
     const quiet = Object.values(row.cells).some(attention)
       ? ""
