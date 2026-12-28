@@ -17,6 +17,9 @@ Authorised testing only. The configuration must name the engagement and list the
    not listed, static files, preflights and sign-out links are dropped, and counted.
 2. Accounts in the configuration file: headers and cookies, with values from environment variables. An optional
    `check` request proves, before and after the run, that an account is signed in.
+   An account can also have a refresh request, sent to a listed host. It signs the account in before the run, and
+   once more when an answer matches the account's logged-out pattern, after which the request is tried again. If it
+   still looks logged out, the result is inconclusive. Refresh credentials and captured values are never written.
 3. Each request is replayed as every account plus `anonymous`, one at a time, under a rate cap.
 4. The account the request was captured with is the baseline. It is sent first and last. Whatever differs between
    those two answers is ignored in the comparison. Array order is always ignored.
@@ -50,10 +53,11 @@ No runtime dependencies. Development: TypeScript, Biome, `@types/node`.
   diff, HTML escaping.
 - Integration over real sockets against `examples/app.mjs`, a small multi-tenant app with deliberate access-control
   mistakes, in its broken and its fixed form.
+- Session renewal against a server that issues and revokes tokens: reads, writes, failed and useless refreshes.
 - Command line: every command, exit codes, stdin and stdout.
 - CI on Linux, macOS and Windows.
 
 ## Left out
 
-Scanning, crawling, payloads, changing ids or parameters, logging in, following redirects, a proxy or browser
+Scanning, crawling, payloads, changing ids or parameters, sign-ins of more than one request, following redirects, a proxy or browser
 extension, storing response bodies, HTTP/2 and HTTP/3, WebSocket, multipart cURL forms.

@@ -107,6 +107,7 @@ Exit codes: `0` everything is as expected (`diff`: no change), `1` something is 
 - `accounts` hold `headers`, `cookies` or both. `${NAME}` is read from the environment. A request without credentials, `anonymous`, is always sent too.
 - `check` is a page that only works signed in, and preferably text that only this account sees. It is requested before and after the run. Without it, an expired session is hard to tell from a correct refusal.
 - `expect` marks the results. The first rule that matches the path, and `method` or `host` if given, decides. In paths, `*` matches within one segment and `**` across segments.
+- `loggedOut` and `refresh` let an account sign in by itself; see [Sessions that end](#sessions-that-end).
 - `denied` describes refusals that do not look like one: a `status`, text in the `body`, or text in the `location` of a redirect.
 - `ignore` lists JSON paths that are never compared.
 - `requestsPerSecond` defaults to 10. Requests are sent one at a time.
@@ -122,6 +123,31 @@ Exit codes: `0` everything is as expected (`diff`: no change), `1` something is 
 | not named | Must be denied |
 
 Besides account names you can write `owner` (the account the request was captured with), `users` (every account), `anonymous` and `*` (everyone). Results of a request without a rule are `unmarked`: shown, but not judged.
+
+### Sessions that end
+
+Give an account a refresh request, and rolegrid signs it in before the run and again whenever its session ends:
+
+```json
+"bob": {
+  "headers": { "Authorization": "Bearer {{token}}" },
+  "loggedOut": { "status": [401], "body": ["Session expired"], "location": ["/login"] },
+  "refresh": {
+    "method": "POST",
+    "url": "https://app.example.com/api/login",
+    "headers": { "X-Client": "web" },
+    "json": { "user": "bob", "password": "${BOB_PASSWORD}" },
+    "capture": { "token": "json:data.token" }
+  }
+}
+```
+
+- `refresh` is one request to a host in `hosts`. `method` defaults to `POST`; the body is `json`, `form` or `body` (plain text). `${NAME}` works in its headers and body.
+- `capture` names the values to take from the answer: `json:<path>`, `header:<name>` or `cookie:<name>`. Write them as `{{name}}` in the account's `headers` or `cookies`.
+- `loggedOut` says what a dead session looks like; any match counts. When an answer matches, the refresh request is sent once and the request is tried again. If the second answer matches too, or the refresh fails, the result is inconclusive.
+- Choose a pattern that only a dead session gives. If the app also answers 401 to a signed-in account that lacks access, `"status": [401]` turns those refusals into inconclusive results; match a text or a redirect instead.
+- After three failures in a row no more refresh requests are sent for that account, so that it is not locked out. If the first sign-in fails, nothing is replayed.
+- The refresh request and its answer are not saved or shown. Its `${NAME}` values and the captured values are masked in notes and warnings, unless they are shorter than four characters.
 
 ## How answers are compared
 
@@ -174,7 +200,7 @@ Check `requests.json` before you commit it: bodies and URLs are stored as captur
 ## Limits
 
 - It checks the requests you give it and nothing else. It does not crawl, scan, guess ids or change parameters. No finding means no finding in these requests.
-- Credentials are fixed for a run. It does not log in, and it ignores new cookies in answers, so sessions that rotate on every request do not work.
+- New cookies in answers are ignored, except in the answer to a refresh request, so sessions that rotate on every request do not work. A sign-in that takes more than one request, or a one-time code, does not work either.
 - Every account's credentials go to every host in `hosts`.
 - Redirects are not followed; their target is compared instead.
 - Two accounts that both have an empty list, or the same data, look the same. Give test accounts different data.
