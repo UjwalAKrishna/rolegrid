@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { example, startApp } from "./helpers.ts";
+import { example, startApp, startServer } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 const dir = await mkdtemp(join(tmpdir(), "rolegrid-cli-"));
@@ -193,6 +193,39 @@ test("exit code 0 when all is as expected, and --strict wants every result marke
   assert.equal(
     (await cli([...args, "--strict", "--config", "u.json"], requests)).code,
     1,
+  );
+});
+
+test("--follow-redirects applies to run only and records hops", async () => {
+  await startServer(18723, (request, response) => {
+    if (request.url === "/old") {
+      response.writeHead(302, { Location: "/new" }).end();
+    } else {
+      response.end("open");
+    }
+  });
+  const config = {
+    engagement: "TEST-1",
+    hosts: ["localhost:18723"],
+    accounts: { alice: { headers: { Authorization: "a" } } },
+  };
+  await writeFile(join(dir, "r.json"), JSON.stringify(config));
+  const requests = JSON.stringify([
+    { as: "alice", method: "GET", url: "http://localhost:18723/old" },
+  ]);
+  const args = ["--config", "r.json", "--requests", "-", "--runs", "redirects"];
+  const followed = await cli(["run", "--follow-redirects", ...args], requests);
+  assert.equal(followed.code, 0, followed.stderr);
+  assert.match(followed.stdout, /200 baseline/);
+  assert.match(
+    followed.stdout,
+    /alice: 302 to http:\/\/localhost:18723\/new\n/,
+  );
+  const plain = await cli(["run", ...args], requests);
+  assert.match(plain.stdout, /302 baseline/);
+  assert.match(
+    (await cli(["diff", "--follow-redirects"])).stderr,
+    /does not apply to "diff"/,
   );
 });
 

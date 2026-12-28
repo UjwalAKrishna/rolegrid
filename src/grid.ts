@@ -1,4 +1,4 @@
-import type { Cell, Row, Run } from "./replay.ts";
+import type { Cell, Hop, Row, Run } from "./replay.ts";
 import { type Change, totals } from "./runs.ts";
 import type { Verdict } from "./verdict.ts";
 
@@ -55,6 +55,12 @@ export function explain(row: Row, account: string, cell: Cell): string {
     : "";
   return `${got}${status}${note}${expected}`;
 }
+
+/** "302 /home" for a redirect that was followed, and the reason for one that was not. */
+export const hopText = ({ status, to, stopped }: Hop) =>
+  printable(
+    `${status} to ${to}${stopped === null ? "" : ` (not followed: ${stopped})`}`,
+  );
 
 function shorten(value: string, width: number): string {
   if (value.length <= width) return value;
@@ -125,6 +131,20 @@ export function renderGrid(run: Run, paint: Paint, columns: number): string {
   };
   list("fail", "red", "Unexpected");
   list("inconclusive", "yellow", "Inconclusive");
+  const redirects = run.rows.flatMap((row, index) =>
+    run.accounts.flatMap((account) => {
+      const hops = row.cells[account]?.redirects ?? [];
+      return hops.length === 0
+        ? []
+        : [
+            `    ${labels[index]}\n      ${account}: ${hops.map(hopText).join(", then ")}`,
+          ];
+    }),
+  );
+  if (redirects.length > 0) {
+    lines.push("", paint("bold", `Redirects (${redirects.length})`));
+    lines.push(...redirects);
+  }
   if (run.warnings.length > 0)
     lines.push(
       "",
