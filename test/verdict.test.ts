@@ -47,6 +47,7 @@ test("reads refusals from the status, the target of a redirect or the text", () 
         status,
         location,
         body: Buffer.from(body),
+        headers: {},
         truncated: false,
         ms: 1,
       } satisfies Answer,
