@@ -27,7 +27,9 @@ Authorised testing only. The configuration must name the engagement and list the
 6. Every run is saved without response bodies. `diff` compares two runs.
 7. A static HTML report in one file, without scripts.
 8. `GET`, `HEAD` and `OPTIONS` only, unless `--allow-writes` is given.
-9. An answer that proves nothing is inconclusive, never a pass: failed baseline, server error, rate limiting,
+9. With `--follow-redirects`, redirects of read-only requests are followed to listed hosts, at most 10, and each hop
+   is recorded. A redirect to another host, to a sign-in page or to a sign-out link is recorded and not followed.
+10. An answer that proves nothing is inconclusive, never a pass: failed baseline, server error, rate limiting,
    dead session, nothing stable to compare.
 
 ## Command line
@@ -36,7 +38,7 @@ Authorised testing only. The configuration must name the engagement and list the
 | :-- | :-- |
 | `init <host\|url> --engagement <text>` | Write a starter `rolegrid.json` |
 | `import <file> --as <account>` | Add captured requests to `requests.json`; `-` reads stdin |
-| `run` | Replay, print the grid, save the run; `--json` |
+| `run` | Replay, print the grid, save the run; `--follow-redirects`, `--json` |
 | `diff [old] [new]` | Compare two runs, by default the last two; `--json` |
 | `report [run]` | Write the HTML report, by default for the last run |
 
@@ -54,10 +56,11 @@ No runtime dependencies. Development: TypeScript, Biome, `@types/node`.
 - Integration over real sockets against `examples/app.mjs`, a small multi-tenant app with deliberate access-control
   mistakes, in its broken and its fixed form.
 - Session renewal against a server that issues and revokes tokens: reads, writes, failed and useless refreshes.
+- Redirects: hops, hosts that are not listed, sign-in and sign-out pages, loops, writes.
 - Command line: every command, exit codes, stdin and stdout.
 - CI on Linux, macOS and Windows.
 
 ## Left out
 
-Scanning, crawling, payloads, changing ids or parameters, sign-ins of more than one request, following redirects, a proxy or browser
+Scanning, crawling, payloads, changing ids or parameters, sign-ins of more than one request, following redirects to other hosts or after writes, a proxy or browser
 extension, storing response bodies, HTTP/2 and HTTP/3, WebSocket, multipart cURL forms.
