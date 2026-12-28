@@ -14,7 +14,7 @@ First comment:
 >
 > Two things took most of the work. Answers never match exactly, so the account in the capture asks twice, once before and once after everyone else, and whatever differs between its two answers is left out of the comparison. And a dead session is denied everywhere, which looks like perfect access control. So accounts can have a sign-in check that runs before and after, and a result that proves nothing is reported as inconclusive, never as a pass.
 >
-> Limits: it only checks requests you captured. It does not crawl, guess ids or log in. Read-only methods by default. No runtime dependencies.
+> Limits: it only checks requests you captured. It does not crawl or guess ids. Read-only methods by default. No runtime dependencies.
 >
 > It is for apps you own or are authorised to test; you have to list the hosts. [Your own reason for building it.] I would most like to hear about cases where it says "as expected" and is wrong.
 

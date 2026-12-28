@@ -8,6 +8,7 @@ import { hostAllowed } from "./hosts.ts";
 export interface Answer {
   status: number;
   location: string | null;
+  headers: http.IncomingHttpHeaders;
   body: Buffer;
   /** The body went over the size limit and was cut off. */
   truncated: boolean;
@@ -80,6 +81,7 @@ function exchange(request: Outgoing, verify: boolean): Promise<Answer> {
         resolve({
           status: response.statusCode ?? 0,
           location: response.headers.location ?? null,
+          headers: response.headers,
           body: truncated
             ? raw
             : await decode(raw, response.headers["content-encoding"]),

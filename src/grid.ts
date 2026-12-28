@@ -136,6 +136,10 @@ export function renderGrid(run: Run, paint: Paint, columns: number): string {
     "",
     `${plural(run.rows.length, "request")}, ${plural(run.sent, "send")}: ${count.pass} as expected, ${count.fail} unexpected, ${count.inconclusive} inconclusive, ${count.unmarked} unmarked`,
   );
+  const renewed = Object.entries(run.renewals ?? {}).map(
+    ([account, times]) => `${account} (${times})`,
+  );
+  if (renewed.length > 0) lines.push(`Sessions renewed: ${renewed.join(", ")}`);
   if (run.skippedWrites > 0) {
     lines.push(
       `${plural(run.skippedWrites, "write")} skipped; replay writes with --allow-writes`,

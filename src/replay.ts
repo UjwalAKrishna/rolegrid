@@ -18,6 +18,7 @@ import {
   type Expectation,
   expectation,
   judge,
+  type Kind,
   type Outcome,
   type Verdict,
 } from "./verdict.ts";
@@ -53,6 +54,8 @@ export interface Run {
   sent: number;
   skippedWrites: number;
   warnings: string[];
+  /** How often the session of an account ended during the run and was renewed. */
+  renewals?: Record<string, number>;
   rows: Row[];
 }
 
@@ -66,7 +69,8 @@ export interface ReplayOptions {
   onRow?: (done: number, total: number) => void;
 }
 
-type Attempt = Answer | { failed: string };
+/** `signedOut` says why an answer is worth nothing: it came from a session that had ended. */
+type Attempt = (Answer & { signedOut?: string }) | { failed: string };
 
 const MAX_DIFFERENCES = 20;
 /** Answers that a write earns because an earlier account already changed the thing. */
@@ -89,11 +93,38 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     request: StoredRequest,
     account: Credentials,
   ): Promise<Attempt> => {
-    try {
-      return await send({
+    const { session } = account;
+    const once = () =>
+      send({
         ...request,
-        headers: withCredentials(request.headers, account, credentials),
+        headers: withCredentials(
+          request.headers,
+          account,
+          config.accounts.flatMap((entry) => Object.keys(entry.headers)),
+        ),
       });
+    try {
+      const answer = await once();
+      if (!session?.isLoggedOut(answer)) {
+        session?.worked();
+        return answer;
+      }
+      const problem = await session.refresh(send);
+      if (problem) {
+        return {
+          ...answer,
+          signedOut: `the account was signed out and could not be signed in again (${problem})`,
+        };
+      }
+      session.renewals++;
+      const again = await once();
+      if (!session.isLoggedOut(again)) {
+        session.worked();
+        return again;
+      }
+      const signedOut = "the account still looks signed out after a refresh";
+      session.failed(signedOut);
+      return { ...again, signedOut };
     } catch (error) {
       return { failed: (error as Error).message || "the connection failed" };
     }
@@ -109,6 +140,17 @@ export async function replay(options: ReplayOptions): Promise<Run> {
         : "Every request is a write. Nothing was sent; see --allow-writes",
     );
   }
+
+  for (const { name, session } of credentials) {
+    const problem = await session?.refresh(send);
+    if (problem) {
+      throw new Error(
+        `Could not sign in ${name}: ${session?.mask(problem)}. No request was replayed.`,
+      );
+    }
+    session?.worked();
+  }
+  assertDistinct(credentials);
 
   const checks = config.accounts.filter(({ check }) => check !== null);
   for (const { name, check } of checks) {
@@ -138,7 +180,9 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     options.onRow?.(rows.length, runnable.length);
   }
 
-  const warnings: string[] = [];
+  const warnings: string[] = credentials
+    .filter(({ session }) => session?.gaveUp)
+    .map(({ name, session }) => `${name}: ${session?.gaveUp}.`);
   for (const { name, check } of config.accounts) {
     if (check) {
       const problem = await signedIn(check, account(name), config, send);
@@ -170,7 +214,10 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     }
   }
 
-  return {
+  const renewals = credentials
+    .filter(({ session }) => session?.renewals)
+    .map(({ name, session }) => [name, session?.renewals]);
+  const run: Run = {
     format: 1,
     version: options.version,
     engagement: config.engagement,
@@ -180,8 +227,10 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     sent,
     skippedWrites: options.requests.length - runnable.length,
     warnings,
+    ...(renewals.length > 0 && { renewals: Object.fromEntries(renewals) }),
     rows,
   };
+  return withoutSecrets(run, credentials);
 
   function account(name: string): Credentials {
     const found = everyone.find((entry) => entry.name === name);
@@ -193,7 +242,14 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     request: StoredRequest,
     ignored: string[],
     cells: Map<string, Cell>,
+    answers: Iterable<[string, Attempt]>,
   ): Row {
+    for (const [name, answer] of answers) {
+      const cell = cells.get(name);
+      if (!cell || "failed" in answer || !answer.signedOut) continue;
+      cell.verdict = "inconclusive";
+      cell.note = answer.signedOut;
+    }
     return {
       id: requestId(request),
       as: request.as,
@@ -204,6 +260,13 @@ export async function replay(options: ReplayOptions): Promise<Run> {
         everyone.map(({ name }) => [name, cells.get(name) as Cell]),
       ),
     };
+  }
+
+  function kind(answer: Attempt, request: StoredRequest): Kind {
+    if ("failed" in answer) return "error";
+    // A sign-in page with status 200 is not a success.
+    if (answer.signedOut) return "denied";
+    return classify(answer, request.url, config.denied);
   }
 
   /**
@@ -220,10 +283,7 @@ export async function replay(options: ReplayOptions): Promise<Run> {
     }
     const second = await attempt(request, owner);
 
-    const kindOf = (answer: Attempt) =>
-      "failed" in answer
-        ? "error"
-        : classify(answer, request.url, config.denied);
+    const kindOf = (answer: Attempt) => kind(answer, request);
     const kinds = [kindOf(first), kindOf(second)];
     const worked =
       !("failed" in first) &&
@@ -327,7 +387,11 @@ export async function replay(options: ReplayOptions): Promise<Run> {
         );
       }
     }
-    return toRow(request, comparer?.learned ?? [], cells);
+    return toRow(request, comparer?.learned ?? [], cells, [
+      [owner.name, first],
+      [owner.name, second],
+      ...others,
+    ]);
   }
 
   /** Each account sends a write once, the owner last, so that the others find the thing in place. */
@@ -341,9 +405,7 @@ export async function replay(options: ReplayOptions): Promise<Run> {
       answers.set(other.name, await attempt(request, other));
     }
     const kindOf = (answer: Attempt | undefined) =>
-      !answer || "failed" in answer
-        ? "error"
-        : classify(answer, request.url, config.denied);
+      answer ? kind(answer, request) : "error";
     const succeeded = (name: string) =>
       ["success", "redirect"].includes(kindOf(answers.get(name)));
     const cells = new Map<string, Cell>();
@@ -377,7 +439,7 @@ export async function replay(options: ReplayOptions): Promise<Run> {
       });
       if (changedBy === null && succeeded(name)) changedBy = name;
     }
-    return toRow(request, [], cells);
+    return toRow(request, [], cells, answers);
   }
 }
 
@@ -409,17 +471,58 @@ const comparableBody = (answer: Answer) =>
 function withCredentials(
   headers: Record<string, string>,
   account: Credentials,
-  accounts: readonly Credentials[],
+  accountHeaders: readonly string[],
 ): Record<string, string> {
-  const managed = new Set(
-    accounts.flatMap((entry) =>
-      Object.keys(entry.headers).map((name) => name.toLowerCase()),
-    ),
-  );
+  const managed = new Set(accountHeaders.map((name) => name.toLowerCase()));
   const kept = Object.entries(headers).filter(
     ([name]) => !managed.has(name.toLowerCase()) && !looksLikeCredential(name),
   );
   return { ...Object.fromEntries(kept), ...account.headers };
+}
+
+/** Accounts that sign in with different passwords can still get the same session. */
+function assertDistinct(credentials: readonly Credentials[]): void {
+  const seen = new Map<string, string>();
+  for (const { name, headers } of credentials) {
+    const sent = Object.entries(headers)
+      .map(([header, value]) => `${header.toLowerCase()}: ${value}`)
+      .sort()
+      .join("\n");
+    const twin = seen.get(sent);
+    if (twin) {
+      throw new Error(
+        `Accounts ${twin} and ${name} have the same credentials. No request was replayed.`,
+      );
+    }
+    seen.set(sent, name);
+  }
+}
+
+/** Masks refresh credentials and captured tokens in the parts of a run that quote an answer. */
+function withoutSecrets(run: Run, credentials: readonly Credentials[]): Run {
+  const mask = (text: string) =>
+    credentials.reduce(
+      (masked, { session }) => session?.mask(masked) ?? masked,
+      text,
+    );
+  return {
+    ...run,
+    warnings: run.warnings.map(mask),
+    rows: run.rows.map((row) => ({
+      ...row,
+      ignored: row.ignored.map(mask),
+      cells: Object.fromEntries(
+        Object.entries(row.cells).map(([name, cell]) => [
+          name,
+          {
+            ...cell,
+            note: cell.note === null ? null : mask(cell.note),
+            differences: cell.differences.map(mask),
+          },
+        ]),
+      ),
+    })),
+  };
 }
 
 /** Returns why the check failed, or null when it passed. */
