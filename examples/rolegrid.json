@@ -1,0 +1,32 @@
+{
+  "engagement": "Example app on this machine",
+  "hosts": ["localhost:18700"],
+  "accounts": {
+    "alice": {
+      "headers": { "Authorization": "Bearer demo-alice" },
+      "check": { "url": "http://localhost:18700/api/me", "body": "alice" }
+    },
+    "bob": {
+      "headers": { "Authorization": "Bearer demo-bob" },
+      "check": { "url": "http://localhost:18700/api/me", "body": "bob" }
+    },
+    "carol": {
+      "headers": { "Authorization": "Bearer demo-carol" },
+      "check": { "url": "http://localhost:18700/api/me", "body": "carol" }
+    }
+  },
+  "expect": [
+    { "path": "/health", "allow": ["*"] },
+    { "path": "/settings", "separate": ["users"] },
+    { "path": "/api/me", "separate": ["users"] },
+    { "path": "/api/admin/**", "allow": ["carol"] },
+    {
+      "path": "/api/invoices",
+      "allow": ["owner", "carol"],
+      "separate": ["bob"]
+    },
+    { "path": "/api/**", "allow": ["owner", "carol"] }
+  ],
+  "denied": { "body": ["Please sign in"] },
+  "requestsPerSecond": 50
+}
